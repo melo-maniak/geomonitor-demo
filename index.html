@@ -42,6 +42,7 @@ function calc(q){const W=Object.fromEntries((q.keys??SNAP.scen).filter(k=>SNAP.W
  return{scenarios:Object.fromEntries(E.map(([k,[n]])=>[k,n])),rows,basket,world,gap:Object.fromEntries(E.map(([k])=>[k,basket[k]==null||world[k]==null?null:Math.round((basket[k]-world[k])*10)/10]))}}
 window.fetch=async(url,o)=>{const ok=x=>({json:async()=>x});
  if(url.startsWith('/api/stress')&&o&&o.method=='POST')return ok(calc(JSON.parse(o.body)));
+ if(url.startsWith('/api/journal'))return ok([]);
  if(url.startsWith('/api/ask'))return ok({text:'Analyse IA disponible dans l\u2019appli compl\u00e8te.'});
  if(url in SNAP.get)return ok(SNAP.get[url]);
  if(url.startsWith('/api/country/')){document.getElementById('side').innerHTML='<div class="k">D\u00e9mo</div><div class="verdict">Pays non inclus dans la d\u00e9mo fig\u00e9e. Essaie France, \u00c9tats-Unis, Chine, Inde, Turquie\u2026</div>';return new Promise(()=>{})}
@@ -124,8 +125,8 @@ function field(r,i){
 function idx(){
   const L=P[pc],K={pays:'Pays',secteur:'Secteur',ticker:'Action / ETF'};
   let h=`<div class="k">Mon indice · tes centres d'intérêt face aux vraies crises passées</div><div class="bar0"><select onchange="pc=this.value;R=null;save();idx()">${Object.keys(P).map(n=>`<option ${n==pc?'selected':''}>${n}</option>`).join('')}</select>
-    <button class="btn" onclick="newP()">+ Profil</button><select onchange="if(this.value)thesis(+this.value)"><option value="">${C?'Th\u00e8ses : '+C.name:'Th\u00e8ses : choisis un pays'}</option>${C?C.hypotheses.map((x,i)=>x.test?`<option value="${i}">${x.title}</option>`:'').join(''):''}</select><button class="btn" onclick="if(Object.keys(P).length>1&&confirm('Supprimer '+pc+' ?')){delete P[pc];pc=Object.keys(P)[0];R=null;save();idx()}">Supprimer</button></div>`;
-  h+=L.map((r,i)=>`<div class="ir"><select onchange="P[pc][${i}]={kind:this.value,id:this.value=='pays'?'FRA':this.value=='secteur'?OPT.secteur[0]:'',w:P[pc][${i}].w};save();idx()">${Object.entries(K).map(([k,v])=>`<option value="${k}" ${k==r.kind?'selected':''}>${v}</option>`).join('')}</select>${field(r,i)}<input type="number" min="0" style="width:80px" value="${r.w}" onchange="P[pc][${i}].w=+this.value;save()"> %<button class="btn" onclick="P[pc].splice(${i},1);save();idx()">×</button></div>`).join('');
+    <button class="btn" onclick="newP()">+ Profil</button><button class="btn" onclick="ixBuild();pc=IXN;R=null;save();idx()">Indice des th\u00e8ses</button><select onchange="if(this.value)thesis(+this.value)"><option value="">${C?'Th\u00e8ses : '+C.name:'Th\u00e8ses : choisis un pays'}</option>${C?C.hypotheses.map((x,i)=>x.test?`<option value="${i}">${x.title}</option>`:'').join(''):''}</select><button class="btn" onclick="if(Object.keys(P).length>1&&confirm('Supprimer '+pc+' ?')){delete P[pc];pc=Object.keys(P)[0];R=null;save();idx()}">Supprimer</button></div>`;
+  h+=pc==IXN?ixView():L.map((r,i)=>`<div class="ir"><select onchange="P[pc][${i}]={kind:this.value,id:this.value=='pays'?'FRA':this.value=='secteur'?OPT.secteur[0]:'',w:P[pc][${i}].w};save();idx()">${Object.entries(K).map(([k,v])=>`<option value="${k}" ${k==r.kind?'selected':''}>${v}</option>`).join('')}</select>${field(r,i)}<input type="number" min="0" style="width:80px" value="${r.w}" onchange="P[pc][${i}].w=+this.value;save()"> %<button class="btn" onclick="P[pc].splice(${i},1);save();idx()">×</button></div>`).join('');
   h+=`<div class="bar0" style="margin-top:10px"><button class="btn" onclick="P[pc].push({kind:'secteur',id:OPT.secteur[0],w:10});save();idx()">+ Ligne</button><button class="btn on" onclick="run()">Calculer</button><span class="note" id="st"></span></div>`;
   if(R&&R.rows&&TC&&TC.p==pc)h+=card();
   else if(R&&R.rows){const S=R.scenarios,ks=Object.keys(S),g=ks.filter(k=>R.gap[k]!=null),m=g.length?Math.round(g.reduce((a,k)=>a+R.gap[k],0)/g.length*10)/10:null;
@@ -148,7 +149,32 @@ function card(){const x=TC,t=x.test,ks=Object.keys(R.scenarios),sg=t.dir=='over'
   ${T('4. Test sur le pass\u00e9 (contre le march\u00e9 mondial)')}<div class="note">On v\u00e9rifie : ${t.claim}.</div>
   ${ks.map(k=>`<div>${R.scenarios[k]} : ${pct(R.basket[k])} contre ${pct(R.world[k])} pour le monde \u2192 <em>${pts(R.gap[k])}</em> ${R.gap[k]==null?'':R.gap[k]*sg>0?'\u2714 conforme':'\u2718 contraire'}${R.rows.length>1?`<small>D\u00e9tail : ${R.rows.map(r=>(names[r.label]||r.label)+' '+pct(r.loss[k])).join(', ')}</small>`:''}</div>`).join('')}
   <div class="verdict">${ok.length?`${hit}/${ok.length} conforme${hit>1?'s':''} : ${hit==ok.length?'le pass\u00e9 va dans le sens de la th\u00e8se':hit?'r\u00e9sultat mitig\u00e9':'le pass\u00e9 contredit la th\u00e8se'}.`:'Pas de prix pour tester.'}</div><small>${ok.length} cas seulement : un indice, pas une preuve.</small>
-  ${T('5. Ce qui la contredirait (\u00e0 surveiller)')}<div>${x.contra}</div><small>Confiance ${x.confidence}${old?' \u00b7 attention, donn\u00e9e de plus de 2 ans':''}</small></div>`}
+  ${T('5. Ce qui la contredirait (\u00e0 surveiller)')}<div>${x.contra}</div><small>Confiance ${x.confidence}${old?' \u00b7 attention, donn\u00e9e de plus de 2 ans':''}</small><button class="btn on" style="margin-top:8px" onclick="addIdx()">${t.dir=='over'?'Ajouter \u00e0 mon indice':'Ajouter \u00e0 la liste \u00e0 \u00e9viter'}</button></div>`}
+// Indice des theses: only theses (no world base, user 12-15); weight = confidence; "under" theses = avoid list (no short selling)
+const IXN='Indice des th\u00e8ses';let IX=JSON.parse(localStorage.gm_idx||'{}'),JR=null;
+const cw=c=>c=='faible'?1:c=='moyenne'?2:3,ixOn=t=>!Object.values(t.on||{}).length||Object.values(t.on).some(v=>v);
+function addIdx(){const x=TC,g=x.test.items.every(r=>r.kind=='secteur'),k=g?x.title:x.iso+'|'+x.title;
+  const t=IX[k]||(IX[k]={title:x.title,dir:x.test.dir,conf:x.confidence,items:x.test.items,global:g,isos:[],on:{}});
+  if(!t.isos.includes(x.iso))t.isos.push(x.iso);t.on[x.iso]=true;ixBuild();pc=IXN;R=null;save();idx()}
+function ixBuild(){localStorage.gm_idx=JSON.stringify(IX);const L=Object.values(IX).filter(t=>t.dir=='over'&&ixOn(t)),S=L.reduce((a,t)=>a+cw(t.conf),0),m={};
+  for(const t of L){const iw=t.items.reduce((a,r)=>a+r.w,0);for(const r of t.items){const k=r.kind+'|'+r.id;m[k]=m[k]||{kind:r.kind,id:r.id,w:0};m[k].w+=cw(t.conf)/S*100*r.w/iw}}
+  P[IXN]=Object.values(m).map(r=>({...r,w:Math.round(r.w*10)/10}))}
+async function ixCheck(){const st=document.getElementById('st');for(const iso of new Set(Object.values(IX).flatMap(t=>t.isos))){st.textContent='V\u00e9rification '+(names[iso]||iso)+'...';
+  const c=await J('/api/country/'+iso);if(!c.hypotheses)continue;for(const t of Object.values(IX))if(t.isos.includes(iso))t.on[iso]=c.hypotheses.some(h=>h.title==t.title)}
+  ixBuild();R=null;save();idx()}
+async function snap(){await fetch('/api/journal',{method:'POST',body:JSON.stringify({items:P[IXN],theses:Object.values(IX).filter(t=>t.dir=='over'&&ixOn(t)).map(t=>t.title)})});JR=await J('/api/journal');idx()}
+async function meas(i){const e=JR[i];e.res=await fetch('/api/stress',{method:'POST',body:JSON.stringify({items:e.items,keys:['since:'+e.date]})}).then(r=>r.json());idx()}
+function ixView(){if(!JR){J('/api/journal').then(j=>{JR=j;idx()});JR=[]}
+  const V=Object.entries(IX),lamp=t=>{const v=Object.values(t.on||{});return v.some(x=>x)?'\ud83d\udfe2':v.length?'\ud83d\udd34':'\u26aa'},who=t=>t.global?'Global ('+t.isos.map(i=>names[i]||i).join(', ')+')':t.isos.map(i=>names[i]||i).join(', ');
+  const row=([k,t])=>`<div class="ir">${lamp(t)} <b>${t.title}</b> <span class="note">${who(t)} \u00b7 confiance ${t.conf}${t.dir=='over'&&ixOn(t)?' \u00b7 poids '+cw(t.conf):''}</span><button class="btn" onclick="delete IX['${k.replace(/'/g,"\\'")}'];ixBuild();R=null;save();idx()">\u00d7</button></div>`;
+  const ov=V.filter(([,t])=>t.dir=='over'),un=V.filter(([,t])=>t.dir=='under');
+  let h=`<div class="note">Seulement tes th\u00e8ses. Poids selon la confiance (\u00e9lev\u00e9e 3, moyenne 2, faible 1). \ud83d\udfe2 r\u00e8gle toujours active \u00b7 \ud83d\udd34 \u00e9teinte = retir\u00e9e du panier \u00b7 \u26aa pas encore v\u00e9rifi\u00e9e. Ajoute une th\u00e8se depuis sa fiche.</div>`;
+  h+=`<div class="k" style="margin-top:10px">Dans l'indice</div>`+(ov.length?ov.map(row).join(''):'<p class="note">Aucune th\u00e8se.</p>');
+  h+=`<div class="k" style="margin-top:10px">Panier calcul\u00e9</div><div>${P[IXN].map(r=>(names[r.id]||r.id)+' '+fr(r.w)+' %').join(' \u00b7 ')||'-'}</div>`;
+  h+=`<div class="k" style="margin-top:10px">\u00c0 \u00e9viter (th\u00e8ses \u00ab moins bien que le monde \u00bb)</div>`+(un.length?un.map(row).join(''):'<p class="note">Aucune.</p>');
+  h+=`<div class="bar0" style="margin-top:10px"><button class="btn" onclick="ixCheck()">V\u00e9rifier les signaux</button><button class="btn" onclick="snap()">Photo dat\u00e9e (suivi r\u00e9el)</button></div>`;
+  h+=`<div class="k" style="margin-top:10px">Suivi r\u00e9el depuis chaque photo (en euros, contre le march\u00e9 mondial)</div>`+(JR.length?JR.map((e,i)=>`<div>${e.date} \u00b7 ${e.theses.length} th\u00e8se(s) : ${e.res?e.res.error?e.res.error:e.res.gap['since:'+e.date]==null?'trop t\u00f4t, pas encore de prix':`panier ${pct(e.res.basket['since:'+e.date])} contre ${pct(e.res.world['since:'+e.date])} pour le monde \u2192 <em>${pts(e.res.gap['since:'+e.date])}</em>`:`<button class="btn" onclick="meas(${i})">Mesurer</button>`}</div>`).join(''):'<p class="note">Pas encore de photo. Le seul vrai test : il ne peut pas tricher avec le pass\u00e9.</p>');
+  return h+`<div class="k" style="margin-top:10px">Contexte : crises pass\u00e9es (pas une note)</div>`}
 function newP(){const n=prompt('Nom du profil ?');if(n&&!(n in P)){P[n]=[];pc=n;R=null;save();idx()}}
 async function run(){document.getElementById('st').textContent='Calcul… (1re fois ~20 s par ligne)';
   R=await fetch('/api/stress',{method:'POST',body:JSON.stringify({items:P[pc],keys:TC&&TC.p==pc?TC.test.keys:undefined})}).then(r=>r.json());idx()}
